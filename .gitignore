@@ -1,3 +1,5 @@
 # private: planning notes and local tool settings
 *.pdf
 .claude/
+tester-notes.md
+HANDOFF.md
