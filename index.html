@@ -109,7 +109,7 @@ function judge(pat, start, beat, taps) {
 // Captions: [speaker, text, bars]. {word} is a word the keeper does not catch.
 // Ships: captain 'kind' repeats when asked, 'curt' refuses. lamp = signals with light unasked.
 const STAGES = [
-  { title: 'Clear nights', intro: [['', 'Hear the horn. Flash the same rhythm back.', 2]], ships: [
+  { title: 'Clear nights', intro: [], ships: [
     { pat: 'L...L...', loss: 0, teach: true },
     { pat: 'L.L.L...', loss: 0 },
     { pat: 'L.L.H...', loss: 0 },
@@ -275,7 +275,7 @@ function ask() {
 }
 
 async function sail(def) {
-  ship = { def, x: 1.25, to: .74, face: stageNo === 0 || def.lamp ? 1 : -1, faceTo: stageNo === 0 || def.lamp ? 1 : -1, lamp: !!def.lamp, scale: 1 };
+  ship = { def, x: def.teach ? .95 : 1.25, to: .74, face: stageNo === 0 || def.lamp ? 1 : -1, faceTo: stageNo === 0 || def.lamp ? 1 : -1, lamp: !!def.lamp, scale: 1 };
   fleet.push(ship);
   setLoss(def.loss);
   asked = false;
@@ -458,6 +458,7 @@ $('offset').oninput = e => setDelay(e.target.value / 1000);
 $('restart').onclick = () => location.reload();
 $('go').onclick = async () => {
   stopTest();
+  $('go').textContent = 'Starting…';   // wireless headphones can take a moment to wake
   if (!ctx) initAudio();
   await ctx.resume();
   $('menu').close();
