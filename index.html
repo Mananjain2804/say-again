@@ -85,26 +85,35 @@ kbd { font:inherit; border:1px solid #a9c0be88; border-radius:3px; padding:0 7px
 /* core:start — pure rules and story data; test.mjs evaluates this block in Node */
 const BEAT = 60 / 88;        // eighth notes stay under 3 flashes per second (photosensitivity)
 const SLOW = 1.35;           // how much a patient captain slows down
-const WINDOW = 0.15;         // seconds either side of a note
+const WINDOW = 0.165;        // seconds either side of a note
 
 // L = low horn, H = high horn, one character per eighth note.
 const notesOf = pat => [...pat].flatMap((c, i) => c === '.' ? [] : [{ i, hi: c === 'H' }]);
 
-// taps and start in seconds. One slip is forgiven for every three notes.
-function judge(pat, start, beat, taps) {
-  const left = [...taps], notes = notesOf(pat);
-  let hits = 0;
-  for (const n of notes) {
-    const t = start + n.i * beat / 2;
-    let best = -1;
-    left.forEach((x, k) => {
-      if (Math.abs(x - t) <= WINDOW && (best < 0 || Math.abs(x - t) < Math.abs(left[best] - t))) best = k;
-    });
-    if (best >= 0) { hits++; left.splice(best, 1); }
-  }
-  const slips = notes.length - hits + left.length;
-  return { hits, slips, home: slips <= Math.floor(notes.length / 3) };
+// Lag makes every tap late by about the same amount, so the whole answer may slide by one of these (seconds).
+const SLIDES = [0, .05, .1, .15, .2, -.05];
+
+// taps and start in seconds. clear: the call could be heard or seen, so half the notes may slip.
+// In the fog only a third may, or the low horns alone would be enough and nobody would need to ask.
+function judge(pat, start, beat, taps, clear) {
+  const notes = notesOf(pat);
+  const slipsAt = slide => {
+    const left = [...taps];
+    let hits = 0;
+    for (const n of notes) {
+      const t = start + slide + n.i * beat / 2;
+      let best = -1;
+      left.forEach((x, k) => {
+        if (Math.abs(x - t) <= WINDOW && (best < 0 || Math.abs(x - t) < Math.abs(left[best] - t))) best = k;
+      });
+      if (best >= 0) { hits++; left.splice(best, 1); }
+    }
+    return notes.length - hits + left.length;
+  };
+  const slips = Math.min(...SLIDES.map(slipsAt));
+  return { slips, home: slips <= Math.floor(notes.length / (clear ? 2 : 3)) };
 }
+const isClear = (loss, lamp) => loss < .5 || !!lamp;
 
 // Captions: [speaker, text, bars]. {word} is a word the keeper does not catch.
 // Ships: captain 'kind' repeats when asked, 'curt' refuses. lamp = signals with light unasked.
@@ -299,10 +308,10 @@ async function sail(def) {
     await until(r - AHEAD);
     if (!asked) {   // asked already: the captain answers straight away
       await bar('result', beat);
-      await until(r - .15 + lag());
+      await until(r + .05 + lag());   // leaves room for a late last note
     }
     if (!asked) {
-      const res = round.result = judge(pat, a, beat, taps.filter(t => t > a - WINDOW - .02 && t < r - .1));
+      const res = round.result = judge(pat, a, beat, taps.filter(t => t > a - WINDOW - .05 && t < r + .05), isClear(def.loss, lamp));
       taps = [];
       const at = Math.max(r + beat, ctx.currentTime + .02);
       if (res.home) {
@@ -414,10 +423,11 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && pla
 
 async function autoplay(r) {   // ?auto=ears answers only what it can hear and never asks
   const deaf = r.loss > .5 && !r.lamp;
+  const late = (+params.get('late') || 0) / 1000;   // ?auto=1&late=250 plays like a laggy device
   if (deaf && params.get('auto') !== 'ears' && canAsk) return ask();
   for (const n of r.notes) {
     if (deaf && n.hi) continue;
-    await until(r.answer + n.i * r.beat / 2 + lag());
+    await until(r.answer + n.i * r.beat / 2 + lag() + late);
     flash(performance.now());
   }
 }
